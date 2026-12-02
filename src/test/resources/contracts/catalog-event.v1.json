@@ -1,0 +1,12 @@
+{
+  "eventId": "9e2d4b6a-1c3f-4a5e-8b7d-2f4a6c8e0b13",
+  "schemaVersion": 1,
+  "eventType": "unit.deactivated",
+  "occurredAt": "2026-12-02T18:05:00Z",
+  "unitId": "5a7e9c1d-3b2f-4e6a-8d4c-1f0e2b3a4c5d",
+  "code": "C-01",
+  "unitType": "CABANA",
+  "nightlyRate": 85000.00,
+  "active": false,
+  "reservationId": null
+}

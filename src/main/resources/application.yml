@@ -8,6 +8,9 @@ spring:
     username: ${CATALOG_DB_USER}
     password: ${CATALOG_DB_PASSWORD:}
     driver-class-name: org.postgresql.Driver
+    # La RDS es db.t3.micro (1 GB): se limita el pool para no agotar conexiones entre servicios.
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:5}
   # JPA/Hibernate: open-in-view desactivado; ddl-auto: validate solo comprueba que las entidades
   # calcen con las tablas. Las tablas las crea y modifica Flyway, no Hibernate.
   jpa:
@@ -22,6 +25,54 @@ spring:
     table: flyway_schema_history_catalog
     baseline-on-migrate: true
     baseline-version: "0"
+  # Cliente Apache Kafka. Todo llega por variables de entorno; el valor por defecto es el cluster local
+  # de andesstay-infraestructura (3 brokers). En la nube KAFKA_BOOTSTRAP_SERVERS apunta a la IP privada.
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092,localhost:29093,localhost:29094}
+    client-id: ms-andesstay-catalog
+    # Productor confiable: acks=all espera a las réplicas sincronizadas (min.insync.replicas=2 en el tópico)
+    # y la idempotencia evita duplicados cuando el cliente reintenta un envío.
+    producer:
+      acks: all
+      retries: 10
+      compression-type: lz4
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        linger.ms: 10
+        request.timeout.ms: 30000
+        delivery.timeout.ms: 120000
+        # Sin cabeceras de tipo Java: el contrato es el JSON, no el nombre de la clase del productor.
+        spring.json.add.type.headers: false
+    # Consumidor: confirma el offset solo después de procesar cada registro (ack-mode record),
+    # lee desde el inicio si el grupo es nuevo y solo ve mensajes confirmados.
+    consumer:
+      group-id: ${KAFKA_CATALOG_GROUP:andesstay-catalog-group}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      isolation-level: read-committed
+      max-poll-records: 50
+      # ErrorHandlingDeserializer envuelve al deserializador real: un JSON corrupto no bloquea la partición,
+      # se entrega como error al manejador para enviarlo a la DLT.
+      key-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.key.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.use.type.headers: false
+        spring.json.value.default.type: cl.andesstay.catalog.messaging.kafka.ReservationEvent
+        spring.json.trusted.packages: cl.andesstay.catalog.messaging.kafka
+    listener:
+      ack-mode: record
+      missing-topics-fatal: false
+# Nombres de tópicos de negocio y grupo de consumo (los crea la infraestructura, no la app).
+andesstay:
+  kafka:
+    reservation-topic: ${KAFKA_RESERVATION_TOPIC:reservation-events}
+    catalog-topic: ${KAFKA_CATALOG_TOPIC:catalog-events}
+    consumer-group: ${KAFKA_CATALOG_GROUP:andesstay-catalog-group}
 # Token compartido con el BFF y reservations (header X-Internal-Token).
 internal:
   token: ${INTERNAL_TOKEN:}

@@ -12,6 +12,8 @@
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-data-jpa</artifactId></dependency>
     <!-- validation: anotaciones @NotBlank, @NotNull, etc. -->
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId></dependency>
+    <!-- Spring for Apache Kafka: KafkaTemplate (productor), @KafkaListener (consumidor) y serializadores JSON. -->
+    <dependency><groupId>org.springframework.kafka</groupId><artifactId>spring-kafka</artifactId></dependency>
     <!-- Driver JDBC de PostgreSQL (solo se necesita al ejecutar). -->
     <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope></dependency>
     <!-- Flyway: migraciones versionadas del esquema (db/migration), con soporte para PostgreSQL. -->
@@ -20,6 +22,8 @@
     <!-- Solo para pruebas: JUnit y Mockito, y H2, una base en memoria para no depender de RDS en los tests. -->
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
     <dependency><groupId>com.h2database</groupId><artifactId>h2</artifactId><scope>test</scope></dependency>
+    <!-- Broker Kafka embebido para pruebas de integración sin depender del cluster real. -->
+    <dependency><groupId>org.springframework.kafka</groupId><artifactId>spring-kafka-test</artifactId><scope>test</scope></dependency>
   </dependencies>
   <!-- Empaqueta la aplicación como .jar ejecutable. -->
   <build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>
