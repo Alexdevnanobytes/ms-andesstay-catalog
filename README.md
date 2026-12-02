@@ -18,8 +18,8 @@ Reservations envía este header en sus llamadas, por lo que **ambos servicios de
 |---|---|---|---|
 | `CATALOG_DB_PASSWORD` | Sí | (vacío) | Contraseña de la base de datos |
 | `INTERNAL_TOKEN` | Sí | (vacío) | Token compartido entre servicios. Si falta, la app no arranca |
-| `CATALOG_DB_USER` | No | `postgres` | Usuario de la base |
-| `DB_URL` | No | URL de la base `andesstay` en RDS | Cadena de conexión JDBC |
+| `CATALOG_DB_USER` | Sí | (sin valor) | Usuario de la base |
+| `DB_URL` | Sí | (sin valor) | Cadena de conexión JDBC (`jdbc:postgresql://<host>:5432/andesstay`) |
 | `PORT` | No | `8082` | Puerto HTTP |
 
 La contraseña y el token no se guardan en el repositorio: se definen como variables de entorno.
