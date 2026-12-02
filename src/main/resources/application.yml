@@ -4,15 +4,24 @@ server:
 # Conexión a PostgreSQL en AWS RDS. La contraseña llega por la variable CATALOG_DB_PASSWORD, nunca se escribe aquí.
 spring:
   datasource:
-    url: ${DB_URL:jdbc:postgresql://andesstay-db.cmzs4nqytikw.us-east-1.rds.amazonaws.com:5432/andesstay}
-    username: ${CATALOG_DB_USER:postgres}
+    url: ${DB_URL}
+    username: ${CATALOG_DB_USER}
     password: ${CATALOG_DB_PASSWORD:}
     driver-class-name: org.postgresql.Driver
-  # JPA/Hibernate: open-in-view desactivado; ddl-auto: update crea o ajusta las tablas al arrancar.
+  # JPA/Hibernate: open-in-view desactivado; ddl-auto: validate solo comprueba que las entidades
+  # calcen con las tablas. Las tablas las crea y modifica Flyway, no Hibernate.
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: update # Demo: usar migraciones versionadas para produccion.
+      ddl-auto: validate
+  # Flyway: migraciones versionadas en src/main/resources/db/migration.
+  # table: historial propio de catalog, porque reservations comparte la base y tiene el suyo.
+  # baseline-version 0: en una base que ya tiene tablas, Flyway parte desde 0 y aplica V1 y V2.
+  flyway:
+    enabled: true
+    table: flyway_schema_history_catalog
+    baseline-on-migrate: true
+    baseline-version: "0"
 # Token compartido con el BFF y reservations (header X-Internal-Token).
 internal:
   token: ${INTERNAL_TOKEN:}
