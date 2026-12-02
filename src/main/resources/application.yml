@@ -44,6 +44,8 @@ spring:
         linger.ms: 10
         request.timeout.ms: 30000
         delivery.timeout.ms: 120000
+        # Si el cluster no responde, send() se rinde a los 5 s en vez de bloquear la petición HTTP 60 s.
+        max.block.ms: 5000
         # Sin cabeceras de tipo Java: el contrato es el JSON, no el nombre de la clase del productor.
         spring.json.add.type.headers: false
     # Consumidor: confirma el offset solo después de procesar cada registro (ack-mode record),
@@ -67,12 +69,19 @@ spring:
     listener:
       ack-mode: record
       missing-topics-fatal: false
+      # Un hilo consumidor por partición (los tópicos de negocio tienen 3).
+      concurrency: 3
 # Nombres de tópicos de negocio y grupo de consumo (los crea la infraestructura, no la app).
 andesstay:
   kafka:
     reservation-topic: ${KAFKA_RESERVATION_TOPIC:reservation-events}
     catalog-topic: ${KAFKA_CATALOG_TOPIC:catalog-events}
     consumer-group: ${KAFKA_CATALOG_GROUP:andesstay-catalog-group}
+    # false = sin productores ni consumidores Kafka (por ejemplo, pruebas sin broker).
+    enabled: ${KAFKA_ENABLED:true}
+    # La DLT se crea con el mismo número de particiones que el tópico de origen.
+    dlt-partitions: ${KAFKA_PARTITIONS:3}
+    dlt-replication-factor: ${KAFKA_REPLICATION_FACTOR:3}
 # Token compartido con el BFF y reservations (header X-Internal-Token).
 internal:
   token: ${INTERNAL_TOKEN:}
