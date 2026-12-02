@@ -1,5 +1,6 @@
 package cl.andesstay.catalog.messaging.kafka;
 
+import cl.andesstay.catalog.UnitChanged;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -31,9 +32,15 @@ public record CatalogEvent(
     String reservationId
 ) {
     public static final int SCHEMA_VERSION = 1;
-    public static final String CREATED = "unit.created";
-    public static final String UPDATED = "unit.updated";
-    public static final String DEACTIVATED = "unit.deactivated";
-    public static final String ALLOCATED = "unit.allocated";
-    public static final String RELEASED = "unit.released";
+    public static final String CREATED = UnitChanged.CREATED;
+    public static final String UPDATED = UnitChanged.UPDATED;
+    public static final String DEACTIVATED = UnitChanged.DEACTIVATED;
+    public static final String ALLOCATED = UnitChanged.ALLOCATED;
+    public static final String RELEASED = UnitChanged.RELEASED;
+
+    /** Traduce el evento de dominio al contrato que viaja por Kafka. */
+    public static CatalogEvent from(UnitChanged c) {
+        return new CatalogEvent(c.eventId(), SCHEMA_VERSION, c.eventType(), c.occurredAt(), c.unitId(), c.code(),
+            c.unitType(), c.nightlyRate(), c.active(), c.reservationId());
+    }
 }

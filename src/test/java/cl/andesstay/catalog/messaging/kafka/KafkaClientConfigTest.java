@@ -23,8 +23,8 @@ import org.springframework.kafka.test.utils.KafkaTestUtils;
  * Carga la configuración Kafka real de application.yml (solo Kafka, sin base de datos ni RabbitMQ)
  * contra un broker embebido y comprueba productor y consumidor de punta a punta.
  */
-@SpringBootTest(classes = {KafkaAutoConfiguration.class, JacksonAutoConfiguration.class, KafkaConfig.class},
-    properties = "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}")
+@SpringBootTest(classes = {KafkaAutoConfiguration.class, JacksonAutoConfiguration.class, KafkaConfig.class, RecentEvents.class},
+    properties = {"spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}", "andesstay.kafka.dlt-replication-factor=1"})
 @EmbeddedKafka(partitions = 3, topics = {"reservation-events", "catalog-events"})
 class KafkaClientConfigTest {
     @Autowired KafkaTemplate<String, Object> template;

@@ -4,6 +4,7 @@ package cl.andesstay.catalog;
 // La regla principal: una unidad no puede asignarse a dos reservas con fechas superpuestas.
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,8 +14,10 @@ import org.springframework.web.server.ResponseStatusException;
 public class CatalogService {
     private final UnitRepository units;
     private final AllocationRepository allocations;
-    public CatalogService(UnitRepository units, AllocationRepository allocations) {
-        this.units = units; this.allocations = allocations;
+    // Publica eventos de dominio (UnitChanged); el adaptador Kafka los envía a catalog-events después del commit.
+    private final ApplicationEventPublisher events;
+    public CatalogService(UnitRepository units, AllocationRepository allocations, ApplicationEventPublisher events) {
+        this.units = units; this.allocations = allocations; this.events = events;
     }
     // Lista de todas las unidades.
     @Transactional(readOnly = true)
@@ -25,7 +28,9 @@ public class CatalogService {
     // Crea una unidad activa con un UUID nuevo.
     @Transactional
     public Unit create(CatalogController.UnitRequest data) {
-        return units.save(new Unit(data.code(), data.type(), data.description(), data.nightlyRate()));
+        Unit saved = units.save(new Unit(data.code(), data.type(), data.description(), data.nightlyRate()));
+        events.publishEvent(UnitChanged.of(saved, UnitChanged.CREATED, null));
+        return saved;
     }
     // Edita una unidad. No se permite editar unidades desactivadas (409).
     // No hace falta llamar a save: al terminar la transacción, JPA guarda los cambios de la entidad.
@@ -34,6 +39,7 @@ public class CatalogService {
         Unit unit = one(id);
         if (!unit.isActive()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Unidad inactiva");
         unit.update(data.code(), data.type(), data.description(), data.nightlyRate());
+        events.publishEvent(UnitChanged.of(unit, UnitChanged.UPDATED, null));
         return unit;
     }
     // Desactiva una unidad (baja lógica). Bloquea su fila y, si tiene asignaciones activas, responde 409.
@@ -42,6 +48,7 @@ public class CatalogService {
         Unit unit = units.lockById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unidad inexistente"));
         if (allocations.existsByUnit_IdAndActiveTrue(id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "La unidad tiene reservas activas");
         unit.deactivate();
+        events.publishEvent(UnitChanged.of(unit, UnitChanged.DEACTIVATED, null));
     }
     // Valida un período: la salida debe ser posterior a la entrada (400 si no).
     public void validatePeriod(LocalDate from, LocalDate to) {
@@ -77,7 +84,11 @@ public class CatalogService {
             if (a.isActive() && a.getUnitId().equals(unit.getId()) && a.getStartDate().equals(data.from()) && a.getEndDate().equals(data.to())) return;
             // Misma asignación pero liberada: se reactiva si la unidad sigue libre en esas fechas.
             if (!a.isActive() && a.getUnitId().equals(unit.getId()) && a.getStartDate().equals(data.from()) && a.getEndDate().equals(data.to())
-                    && allocations.overlapping(unit.getId(), data.from(), data.to()).isEmpty()) { a.activate(); return; }
+                    && allocations.overlapping(unit.getId(), data.from(), data.to()).isEmpty()) {
+                a.activate();
+                events.publishEvent(UnitChanged.of(unit, UnitChanged.ALLOCATED, data.reservationId()));
+                return;
+            }
             // Cualquier otro caso (otra unidad u otras fechas para la misma reserva): 409.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Reserva ya asignada o fechas distintas");
         }
@@ -86,14 +97,19 @@ public class CatalogService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Unidad ocupada en esas fechas");
         // Unidad libre: se guarda la nueva asignación activa.
         allocations.save(new Allocation(data.reservationId(), unit, data.from(), data.to()));
+        events.publishEvent(UnitChanged.of(unit, UnitChanged.ALLOCATED, data.reservationId()));
     }
-    // Libera la unidad de una reserva (checkout o cancelación). Si no hay asignación, no hace nada.
+    // Libera la unidad de una reserva (checkout o cancelación). Si no hay asignación activa, no hace nada.
     // Bloquea la unidad para no cruzarse con una asignación simultánea y marca la asignación como inactiva.
+    // Devuelve true solo si realmente liberó algo (así la operación es idempotente y no repite eventos).
     @Transactional
-    public void release(String reservationId) {
-        allocations.findById(reservationId).ifPresent(a -> {
-            units.lockById(a.getUnitId());
-            a.deactivate();
-        });
+    public boolean release(String reservationId) {
+        var allocation = allocations.findById(reservationId).filter(Allocation::isActive);
+        if (allocation.isEmpty()) return false;
+        Allocation a = allocation.get();
+        Unit unit = units.lockById(a.getUnitId()).orElseThrow();
+        a.deactivate();
+        events.publishEvent(UnitChanged.of(unit, UnitChanged.RELEASED, reservationId));
+        return true;
     }
 }
