@@ -1,3 +1,11 @@
+// =====================================================================================================
+// ReservationEvent · ms-andesstay-catalog
+// ROL KAFKA: DTO TIPADO / CONTRATO del tópico "reservation-events" (versión 1) que este servicio CONSUME.
+//            El JsonDeserializer convierte cada mensaje a esta clase (tipo por defecto configurado en
+//            spring.json.value.default.type) y EventValidator revisa sus anotaciones.
+//            Es una copia del DTO de ms-andesstay-reservations: el acuerdo es el JSON versionado.
+// EJEMPLO   : src/test/resources/contracts/reservation-event.v1.json
+// =====================================================================================================
 package cl.andesstay.catalog.messaging.kafka;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -20,12 +28,12 @@ import java.time.Instant;
  * (por ejemplo reservation.status.confirmada). Las fechas viajan como texto ISO-8601 (yyyy-MM-dd).
  */
 public record ReservationEvent(
-    @NotBlank String eventId,
-    @Positive int schemaVersion,
+    @NotBlank String eventId,                 // id único -> idempotencia (as_catalog_processed_events)
+    @Positive int schemaVersion,              // versión del contrato (hoy 1)
     @NotBlank @Pattern(regexp = "reservation\\.(created|status\\.[a-z_]+)") String eventType,
     // Siempre texto ISO-8601 UTC (2026-12-02T18:00:00Z), sin importar el ObjectMapper de cada cliente.
     @NotNull @JsonFormat(shape = JsonFormat.Shape.STRING, timezone = "UTC") Instant occurredAt,
-    @NotBlank String reservationId,
+    @NotBlank String reservationId,           // también es la CLAVE del mensaje Kafka
     @NotBlank String guestId,
     @NotBlank String unitId,
     @NotBlank String status,
