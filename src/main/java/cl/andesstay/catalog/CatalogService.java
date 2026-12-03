@@ -29,6 +29,7 @@ public class CatalogService {
     @Transactional
     public Unit create(CatalogController.UnitRequest data) {
         Unit saved = units.save(new Unit(data.code(), data.type(), data.description(), data.nightlyRate()));
+        // [KAFKA] Evento de dominio -> tras el commit, KafkaCatalogPublisher lo envía a catalog-events como unit.created.
         events.publishEvent(UnitChanged.of(saved, UnitChanged.CREATED, null));
         return saved;
     }
@@ -39,6 +40,7 @@ public class CatalogService {
         Unit unit = one(id);
         if (!unit.isActive()) throw new ResponseStatusException(HttpStatus.CONFLICT, "Unidad inactiva");
         unit.update(data.code(), data.type(), data.description(), data.nightlyRate());
+        // [KAFKA] Evento de dominio -> tras el commit, KafkaCatalogPublisher lo envía a catalog-events como unit.updated.
         events.publishEvent(UnitChanged.of(unit, UnitChanged.UPDATED, null));
         return unit;
     }
@@ -48,6 +50,7 @@ public class CatalogService {
         Unit unit = units.lockById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unidad inexistente"));
         if (allocations.existsByUnit_IdAndActiveTrue(id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "La unidad tiene reservas activas");
         unit.deactivate();
+        // [KAFKA] Evento de dominio -> tras el commit, KafkaCatalogPublisher lo envía a catalog-events como unit.deactivated (reservations cancela sus reservas CREADA).
         events.publishEvent(UnitChanged.of(unit, UnitChanged.DEACTIVATED, null));
     }
     // Valida un período: la salida debe ser posterior a la entrada (400 si no).
@@ -86,6 +89,7 @@ public class CatalogService {
             if (!a.isActive() && a.getUnitId().equals(unit.getId()) && a.getStartDate().equals(data.from()) && a.getEndDate().equals(data.to())
                     && allocations.overlapping(unit.getId(), data.from(), data.to()).isEmpty()) {
                 a.activate();
+                // [KAFKA] Evento de dominio -> tras el commit, KafkaCatalogPublisher lo envía a catalog-events como unit.allocated.
                 events.publishEvent(UnitChanged.of(unit, UnitChanged.ALLOCATED, data.reservationId()));
                 return;
             }
@@ -97,6 +101,7 @@ public class CatalogService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Unidad ocupada en esas fechas");
         // Unidad libre: se guarda la nueva asignación activa.
         allocations.save(new Allocation(data.reservationId(), unit, data.from(), data.to()));
+        // [KAFKA] Evento de dominio -> tras el commit, KafkaCatalogPublisher lo envía a catalog-events como unit.allocated.
         events.publishEvent(UnitChanged.of(unit, UnitChanged.ALLOCATED, data.reservationId()));
     }
     // Libera la unidad de una reserva (checkout o cancelación). Si no hay asignación activa, no hace nada.
@@ -109,6 +114,7 @@ public class CatalogService {
         Allocation a = allocation.get();
         Unit unit = units.lockById(a.getUnitId()).orElseThrow();
         a.deactivate();
+        // [KAFKA] Evento de dominio -> tras el commit, KafkaCatalogPublisher lo envía a catalog-events como unit.released.
         events.publishEvent(UnitChanged.of(unit, UnitChanged.RELEASED, reservationId));
         return true;
     }
